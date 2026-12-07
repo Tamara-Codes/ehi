@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { requestMediaUploadUrlsAction, submitEntryAction } from "@/app/actions";
 import type { UploadedMedia } from "@/lib/services/entries.service";
+import { makeThumbnail } from "@/lib/thumbnails";
 
 // Uploads happen straight from this browser to R2 (see
 // requestMediaUploadUrls's comment for why) rather than through the Server
@@ -14,6 +15,23 @@ import type { UploadedMedia } from "@/lib/services/entries.service";
 const UPLOAD_CONCURRENCY = 3;
 
 type Site = { id: number; name: string };
+
+// Never throws: the photo itself is already uploaded, and a report shouldn't
+// fail over its preview.
+async function uploadThumbnail(file: File, uploadUrl: string) {
+  const thumbnail = await makeThumbnail(file);
+  if (!thumbnail) return false;
+  try {
+    const res = await fetch(uploadUrl, {
+      method: "PUT",
+      headers: { "Content-Type": "image/jpeg" },
+      body: thumbnail,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 export function ReportForm({ sites }: { sites: Site[] }) {
   const router = useRouter();
@@ -47,6 +65,7 @@ export function ReportForm({ sites }: { sites: Site[] }) {
         batchToken = token;
 
         let done = 0;
+        const withThumb = new Set<string>();
         const queue = uploads.map((upload, i) => ({ ...upload, file: files[i] }));
         async function worker() {
           let item;
@@ -57,6 +76,9 @@ export function ReportForm({ sites }: { sites: Site[] }) {
               body: item.file,
             });
             if (!res.ok) throw new Error(`Otpremanje nije uspjelo: ${item.file.name}`);
+            if (item.thumbUploadUrl && (await uploadThumbnail(item.file, item.thumbUploadUrl))) {
+              withThumb.add(item.key);
+            }
             done++;
             setStatus(`Otpremanje ${done}/${files.length}...`);
           }
@@ -65,7 +87,12 @@ export function ReportForm({ sites }: { sites: Site[] }) {
           Array.from({ length: Math.min(UPLOAD_CONCURRENCY, queue.length) }, worker),
         );
 
-        media = uploads.map((u) => ({ key: u.key, kind: u.kind, type: u.type }));
+        media = uploads.map((u) => ({
+          key: u.key,
+          kind: u.kind,
+          type: u.type,
+          hasThumb: withThumb.has(u.key),
+        }));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Greška pri otpremanju datoteka.");

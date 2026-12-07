@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-type MediaItem = { url: string; kind: "image" | "video" };
+type MediaItem = { url: string; thumbUrl: string | null; kind: "image" | "video" };
 
 // Thumbnails need a click handler and the full-screen view needs open/close
 // state, neither of which a server-rendered admin page can do on its own —
@@ -39,6 +39,9 @@ export function ImageGallery({ media }: { media: MediaItem[] }) {
                     playback — clicking opens the full-screen view instead. */}
                 <video
                   src={item.url}
+                  // Just enough for a first frame — without this the browser
+                  // may fetch much more of every video on the page.
+                  preload="metadata"
                   muted
                   playsInline
                   className="h-20 w-20 rounded-lg object-cover"
@@ -51,7 +54,13 @@ export function ImageGallery({ media }: { media: MediaItem[] }) {
               // Signed, short-lived R2 URLs aren't a fit for next/image's
               // remote optimizer allowlist; a plain <img> is correct here.
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={item.url} alt="" className="h-20 w-20 rounded-lg object-cover" />
+              <img
+                src={item.thumbUrl ?? item.url}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className="h-20 w-20 rounded-lg object-cover"
+              />
             )}
           </button>
         ))}

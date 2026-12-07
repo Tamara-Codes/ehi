@@ -13,12 +13,12 @@ export async function insertEntry(data: NewEntry) {
 
 export async function insertEntryImages(
   entryId: number,
-  media: { storageKey: string; kind: "image" | "video" }[],
+  media: { storageKey: string; kind: "image" | "video"; thumbKey: string | null }[],
 ) {
   if (media.length === 0) return [];
   return db
     .insert(entryImages)
-    .values(media.map((m) => ({ entryId, storageKey: m.storageKey, kind: m.kind })))
+    .values(media.map((m) => ({ entryId, ...m })))
     .returning();
 }
 

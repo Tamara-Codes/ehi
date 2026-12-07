@@ -1,0 +1,1 @@
+ALTER TABLE "entry_images" ADD COLUMN "thumb_key" text;

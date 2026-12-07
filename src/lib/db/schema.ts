@@ -68,6 +68,10 @@ export const entryImages = pgTable("entry_images", {
   // <video>. Renaming the table wasn't worth the migration churn.
   storageKey: text("storage_key").notNull(),
   kind: mediaKindEnum("kind").notNull().default("image"),
+  // Small JPEG preview of a photo, shown in the admin gallery instead of the
+  // multi-megabyte original. Null for videos, and for photos the uploading
+  // browser couldn't decode (typically HEIC) — those show the original.
+  thumbKey: text("thumb_key"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

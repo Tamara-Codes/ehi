@@ -4,7 +4,8 @@ import { db } from "@/lib/db/client";
 import { sites } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { insertEntry, insertEntryImages } from "@/lib/repositories/entries.repo";
-import { createUploadUrl, getObjectSize, readObjectPrefix } from "@/lib/storage";
+import { createUploadUrl, signUploadUrl, getObjectSize, readObjectPrefix } from "@/lib/storage";
+import { thumbKeyFor, THUMB_MAX_BYTES } from "@/lib/thumbnails";
 import { matchesImageSignature } from "@/lib/imageSignature";
 import { matchesVideoSignature } from "@/lib/videoSignature";
 import { businessDateString } from "@/lib/businessDate";
@@ -44,7 +45,7 @@ const ALLOWED_VIDEO_TYPES = new Set([
 export type MediaKind = "image" | "video";
 export type SelectedFile = { name: string; type: string; size: number };
 export type ClassifiedFile = SelectedFile & { kind: MediaKind };
-export type UploadedMedia = { key: string; type: string; kind: MediaKind };
+export type UploadedMedia = { key: string; type: string; kind: MediaKind; hasThumb?: boolean };
 
 // Figures out image vs. video from the declared MIME type and checks it
 // against the per-kind allowlist/size caps — before we ever hand out an R2
@@ -108,11 +109,20 @@ export async function requestMediaUploadUrls(files: SelectedFile[]) {
   const uploads = await Promise.all(
     classified.map(async (file) => {
       const { key, uploadUrl } = await createUploadUrl(batchToken, file.type);
-      return { key, uploadUrl, kind: file.kind, type: file.type };
+      const thumbUploadUrl =
+        file.kind === "image" ? await signUploadUrl(thumbKeyFor(key), "image/jpeg") : null;
+      return { key, uploadUrl, thumbUploadUrl, kind: file.kind, type: file.type };
     }),
   );
 
   return { batchToken, uploads };
+}
+
+async function verifiedThumbKey(storageKey: string) {
+  const key = thumbKeyFor(storageKey);
+  const size = await getObjectSize(key);
+  if (size === null || size > THUMB_MAX_BYTES) return null;
+  return matchesImageSignature(await readObjectPrefix(key), "image/jpeg") ? key : null;
 }
 
 // Step 2: the browser has finished uploading straight to R2 and is now
@@ -181,6 +191,17 @@ export async function createEntryForCurrentUser(
     }),
   );
 
+  // A preview is a convenience: one that's missing or wrong is dropped, and
+  // the gallery shows the original instead of the whole report failing.
+  const attachments = await Promise.all(
+    media.map(async (item) => ({
+      storageKey: item.key,
+      kind: item.kind,
+      thumbKey:
+        item.kind === "image" && item.hasThumb ? await verifiedThumbKey(item.key) : null,
+    })),
+  );
+
   // entryDate is today's date, set here on the server — never something the
   // client is allowed to pick, so nobody can backdate/forward-date an entry.
   // businessDateString (not toISOString/UTC) so a worker submitting near
@@ -201,10 +222,7 @@ export async function createEntryForCurrentUser(
     ...noteFields,
   });
 
-  await insertEntryImages(
-    entry.id,
-    media.map((item) => ({ storageKey: item.key, kind: item.kind })),
-  );
+  await insertEntryImages(entry.id, attachments);
 
   return entry;
 }

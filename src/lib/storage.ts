@@ -38,14 +38,18 @@ export async function createUploadUrl(
 ) {
   const key = `entries/${batchToken}/${randomUUID()}`;
 
+  const uploadUrl = await signUploadUrl(key, contentType, expiresInSeconds);
+
+  return { key, uploadUrl };
+}
+
+export async function signUploadUrl(key: string, contentType: string, expiresInSeconds = 900) {
   const command = new PutObjectCommand({
     Bucket: BUCKET,
     Key: key,
     ContentType: contentType,
   });
-  const uploadUrl = await getSignedUrl(r2, command, { expiresIn: expiresInSeconds });
-
-  return { key, uploadUrl };
+  return getSignedUrl(r2, command, { expiresIn: expiresInSeconds });
 }
 
 /**
@@ -79,16 +83,27 @@ export async function readObjectPrefix(key: string, length = 32): Promise<Buffer
   return Buffer.from(bytes);
 }
 
+// A view link is signed as of the start of the current hour, so every page load
+// within that hour produces the same URL and the browser can reuse the photo it
+// already downloaded. Valid for two hours from that start, which means a link
+// always has between one and two hours left when handed out.
+const VIEW_WINDOW_SECONDS = 60 * 60;
+
 /**
- * Generates a temporary, signed URL for viewing one image — expires after
- * `expiresInSeconds`. This is how we keep the bucket private: nobody can
- * fetch an image without first being authorized (see entries.service.ts),
- * and even then the link stops working after a short window.
+ * Generates a temporary, signed URL for viewing one image or video. This is how
+ * we keep the bucket private: nobody can fetch a file without first being
+ * authorized (see admin.service.ts), and even then the link stops working
+ * after a limited window.
  */
-export async function getSignedImageUrl(
-  storageKey: string,
-  expiresInSeconds = 300,
-) {
-  const command = new GetObjectCommand({ Bucket: BUCKET, Key: storageKey });
-  return getSignedUrl(r2, command, { expiresIn: expiresInSeconds });
+export async function getSignedImageUrl(storageKey: string) {
+  const windowMs = VIEW_WINDOW_SECONDS * 1000;
+  const command = new GetObjectCommand({
+    Bucket: BUCKET,
+    Key: storageKey,
+    ResponseCacheControl: `private, max-age=${VIEW_WINDOW_SECONDS}`,
+  });
+  return getSignedUrl(r2, command, {
+    expiresIn: 2 * VIEW_WINDOW_SECONDS,
+    signingDate: new Date(Math.floor(Date.now() / windowMs) * windowMs),
+  });
 }

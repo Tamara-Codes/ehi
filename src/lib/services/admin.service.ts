@@ -169,6 +169,7 @@ export async function getEntriesForDay(date: string) {
       const media = await Promise.all(
         images.map(async (img) => ({
           url: await getSignedImageUrl(img.storageKey),
+          thumbUrl: img.thumbKey ? await getSignedImageUrl(img.thumbKey) : null,
           kind: img.kind,
         })),
       );
