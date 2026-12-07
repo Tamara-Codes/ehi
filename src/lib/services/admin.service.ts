@@ -14,7 +14,7 @@ import {
   deleteSchedule,
 } from "@/lib/repositories/notificationSchedules.repo";
 import {
-  getEntryCountsForMonth,
+  getSitesPerDay,
   getEntriesForDate,
   getImagesForEntries,
 } from "@/lib/repositories/entries.repo";
@@ -130,18 +130,22 @@ export async function removeSchedule(id: number) {
   return deleteSchedule(id);
 }
 
-// year: 4-digit, month: 1-12. Returns a map of "YYYY-MM-DD" -> entry count,
-// for drawing dots on the calendar grid.
-export async function getEntryCountsForCalendarMonth(year: number, month: number) {
+// Pure function, exported for direct unit testing.
+export function groupSitesByDate(rows: { entryDate: string; siteName: string }[]) {
+  const byDate: Record<string, string[]> = {};
+  for (const row of rows) (byDate[row.entryDate] ??= []).push(row.siteName);
+  return byDate;
+}
+
+// year: 4-digit, month: 1-12. Returns a map of "YYYY-MM-DD" -> names of the
+// sites worked on that day, for the labels on the calendar grid.
+export async function getSitesForCalendarMonth(year: number, month: number) {
   await requireAdmin();
   const startDate = `${year}-${String(month).padStart(2, "0")}-01`;
   const lastDay = new Date(year, month, 0).getDate();
   const endDate = `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
 
-  const rows = await getEntryCountsForMonth(startDate, endDate);
-  const counts: Record<string, number> = {};
-  for (const row of rows) counts[row.entryDate] = row.count;
-  return counts;
+  return groupSitesByDate(await getSitesPerDay(startDate, endDate));
 }
 
 export async function getEntriesForDay(date: string) {

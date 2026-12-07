@@ -22,17 +22,17 @@ export async function insertEntryImages(
     .returning();
 }
 
-// For the calendar grid: how many entries landed on each date within a
-// month — just enough to draw a dot per day, not the full entry data.
-export async function getEntryCountsForMonth(startDate: string, endDate: string) {
+// For the calendar grid: which sites had at least one entry on each date
+// within a month — one row per date and site, however many workers reported
+// from it, in the order the first report for that site came in.
+export async function getSitesPerDay(startDate: string, endDate: string) {
   return db
-    .select({
-      entryDate: entries.entryDate,
-      count: sql<number>`count(*)::int`,
-    })
+    .select({ entryDate: entries.entryDate, siteName: sites.name })
     .from(entries)
+    .innerJoin(sites, eq(entries.siteId, sites.id))
     .where(and(gte(entries.entryDate, startDate), lte(entries.entryDate, endDate)))
-    .groupBy(entries.entryDate);
+    .groupBy(entries.entryDate, sites.id, sites.name)
+    .orderBy(entries.entryDate, sql`min(${entries.createdAt})`);
 }
 
 // For the day-detail panel below the calendar: full entries for one

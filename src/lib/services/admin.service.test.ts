@@ -1,5 +1,28 @@
 import { describe, it, expect } from "vitest";
-import { emailSchema, nameSchema, timeSchema, daysSchema, messageSchema } from "./admin.service";
+import {
+  emailSchema,
+  nameSchema,
+  timeSchema,
+  daysSchema,
+  messageSchema,
+  groupSitesByDate,
+} from "./admin.service";
+
+describe("groupSitesByDate", () => {
+  it("collects each day's sites in the order given", () => {
+    expect(
+      groupSitesByDate([
+        { entryDate: "2026-11-17", siteName: "Dugo Selo" },
+        { entryDate: "2026-11-17", siteName: "Zagreb" },
+        { entryDate: "2026-11-18", siteName: "Zagreb" },
+      ]),
+    ).toEqual({ "2026-11-17": ["Dugo Selo", "Zagreb"], "2026-11-18": ["Zagreb"] });
+  });
+
+  it("returns an empty map for a month without entries", () => {
+    expect(groupSitesByDate([])).toEqual({});
+  });
+});
 
 describe("emailSchema", () => {
   it("accepts a normal Gmail address", () => {
