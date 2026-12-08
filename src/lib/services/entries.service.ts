@@ -148,6 +148,8 @@ export async function createEntryForCurrentUser(
   // assignment), but the siteId itself still needs to be a real row, not
   // an arbitrary/spoofed number that would violate the entries table's
   // foreign key at insert time with a less clear error.
+  // Archived sites are accepted on purpose: a form opened before the site was
+  // removed must not lose a real report.
   const [site] = await db.select().from(sites).where(eq(sites.id, siteId));
   if (!site) {
     throw new Error("Gradilište nije pronađeno.");

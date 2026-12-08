@@ -23,6 +23,9 @@ export const mediaKindEnum = pgEnum("media_kind", ["image", "video"]);
 export const sites = pgTable("sites", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
+  // Set when a site that has reports is removed: it leaves every list, but the
+  // row stays so past reports and the calendar still show its name.
+  archivedAt: timestamp("archived_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

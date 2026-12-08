@@ -23,6 +23,12 @@ export default async function TeamPage({
       <section>
         <h1 className="mb-4 text-lg font-semibold">Radnici</h1>
 
+        {error && (
+          <div className="mb-3 rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-800">
+            {error}
+          </div>
+        )}
+
         <form action={addWorkerAction} className="card mb-4 flex flex-wrap gap-2 sm:flex-nowrap">
           <input name="name" placeholder="Ime" required className="field-input sm:w-40" />
           <input
@@ -84,12 +90,6 @@ export default async function TeamPage({
           Svaki radnik sam bira gradilište u aplikaciji — ovdje samo upravljate popisom.
         </p>
 
-        {error && (
-          <div className="mb-3 rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-800">
-            {error}
-          </div>
-        )}
-
         <form action={addSiteAction} className="card mb-4 flex gap-2">
           <input
             name="name"
@@ -115,7 +115,8 @@ export default async function TeamPage({
               <form action={deleteSiteAction}>
                 <input type="hidden" name="siteId" value={site.id} />
                 <ConfirmSubmitButton
-                  confirmMessage={`Obrisati gradilište "${site.name}"?`}
+                  confirmLabel="Ukloni"
+                  confirmMessage={`Ukloniti gradilište "${site.name}" s popisa? Stari unosi ostaju sačuvani.`}
                   className="text-xs text-muted hover:text-foreground"
                   aria-label={`Ukloni ${site.name}`}
                 >

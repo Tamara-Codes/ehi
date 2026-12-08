@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { auth, signIn, signOut } from "@/auth";
-import { getAllSites } from "@/lib/repositories/sites.repo";
+import { getActiveSites } from "@/lib/repositories/sites.repo";
 import { EnablePushButton } from "@/components/EnablePushButton";
 import { ReportForm } from "@/components/ReportForm";
 
@@ -38,7 +38,7 @@ export default async function Home({
   // Every active worker can pick from every site — there's no per-worker
   // assignment anymore, matching how the site pills already worked in
   // practice: whichever gradilište is relevant today, pick it and go.
-  const sites = await getAllSites();
+  const sites = await getActiveSites();
 
   return (
     <div className="min-h-screen">

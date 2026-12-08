@@ -12,8 +12,9 @@ export function ConfirmSubmitButton({
   confirmMessage,
   className,
   children,
+  confirmLabel = "Obriši",
   ...props
-}: React.ComponentProps<"button"> & { confirmMessage: string }) {
+}: React.ComponentProps<"button"> & { confirmMessage: string; confirmLabel?: string }) {
   const [open, setOpen] = useState(false);
   const titleId = useId();
 
@@ -52,7 +53,7 @@ export function ConfirmSubmitButton({
                 Odustani
               </button>
               <button type="submit" className="btn-danger">
-                Obriši
+                {confirmLabel}
               </button>
             </div>
           </div>

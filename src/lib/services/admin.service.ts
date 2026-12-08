@@ -6,7 +6,14 @@ import {
   setWorkerStatus,
   deleteWorker,
 } from "@/lib/repositories/users.repo";
-import { getAllSites, createSite, deleteSite } from "@/lib/repositories/sites.repo";
+import {
+  getActiveSites,
+  createSite,
+  deleteSite,
+  archiveSite,
+  restoreSiteByName,
+  findActiveSiteByName,
+} from "@/lib/repositories/sites.repo";
 import {
   listSchedules,
   createSchedule,
@@ -20,22 +27,13 @@ import {
 } from "@/lib/repositories/entries.repo";
 import { getSignedImageUrl } from "@/lib/storage";
 
-// Postgres error code 23503 = foreign key violation. Deleting a worker or a
-// site both have the same shape of problem: if any entries still reference
-// them, the delete should fail with a clear reason rather than either a raw
-// DB error or (worse) silently cascading and wiping out historical reports
-// — so ON DELETE is left as the default RESTRICT everywhere, and this is
-// the one place that turns that specific failure into a friendly message.
-async function deleteOrExplainFkViolation(action: () => Promise<void>, friendlyMessage: string) {
-  try {
-    await action();
-  } catch (err: unknown) {
-    const code = (err as { code?: string })?.code;
-    if (code === "23503") {
-      throw new Error(friendlyMessage);
-    }
-    throw err;
-  }
+// Postgres error code 23503 = foreign key violation: the worker or site still
+// has entries. ON DELETE is left as the default RESTRICT everywhere, so history
+// is never silently wiped. For a single query Drizzle wraps the database error,
+// which puts the code on `cause`; a failing db.batch() throws it unwrapped.
+function isForeignKeyViolation(err: unknown) {
+  const error = err as { code?: string; cause?: { code?: string } };
+  return (error?.cause?.code ?? error?.code) === "23503";
 }
 
 export async function getWorkers() {
@@ -70,29 +68,39 @@ export async function updateWorkerStatus(userId: number, status: "active" | "ina
 
 export async function getSites() {
   await requireAdmin();
-  return getAllSites();
+  return getActiveSites();
 }
 
 export async function addSite(name: string) {
   await requireAdmin();
   const validName = nameSchema.parse(name);
-  return createSite(validName);
+  return (
+    (await findActiveSiteByName(validName)) ??
+    (await restoreSiteByName(validName)) ??
+    createSite(validName)
+  );
 }
 
 export async function removeSite(id: number) {
   await requireAdmin();
-  await deleteOrExplainFkViolation(
-    () => deleteSite(id),
-    "Ovo gradilište ima povezane unose i ne može se obrisati.",
-  );
+  try {
+    await deleteSite(id);
+  } catch (err) {
+    if (!isForeignKeyViolation(err)) throw err;
+    await archiveSite(id);
+  }
 }
 
 export async function removeWorker(userId: number) {
   await requireAdmin();
-  await deleteOrExplainFkViolation(
-    () => deleteWorker(userId),
-    "Ovaj radnik ima povezane unose i ne može se obrisati — umjesto toga ga deaktivirajte.",
-  );
+  try {
+    await deleteWorker(userId);
+  } catch (err) {
+    if (!isForeignKeyViolation(err)) throw err;
+    throw new Error(
+      "Ovaj radnik ima povezane unose i ne može se obrisati — umjesto toga ga deaktivirajte.",
+    );
+  }
 }
 
 export const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Invalid time (HH:MM)");
